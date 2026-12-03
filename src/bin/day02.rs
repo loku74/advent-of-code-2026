@@ -1,44 +1,48 @@
-use std::fs;
+use std::{cmp::Reverse, fs};
 
-const WAYPOINTS_LENGTH: u32 = 6;
+const WAYPOINTS: &str = "roygbv";
+const WAYPOINTS_LENGTH: usize = WAYPOINTS.len();
 
 trait Waypoint {
-    fn index(&self) -> u32;
-    fn distance_to(&self, to: Self) -> u32;
+    fn index(&self) -> usize;
+    fn distance_to(&self, to: Self) -> usize;
 }
 
 impl Waypoint for char {
-    fn index(&self) -> u32 {
-        match *self {
-            'r' => 1,
-            'o' => 2,
-            'y' => 3,
-            'g' => 4,
-            'b' => 5,
-            'v' => 6,
-            _ => panic!("unknown waypoint: {self}"),
-        }
+    fn index(&self) -> usize {
+        WAYPOINTS
+            .find(*self)
+            .unwrap_or_else(|| panic!("unknown waypoint: {self}"))
     }
 
-    fn distance_to(&self, to: Self) -> u32 {
+    fn distance_to(&self, to: Self) -> usize {
         (to.index() + WAYPOINTS_LENGTH - self.index() - 1) % WAYPOINTS_LENGTH + 1
     }
 }
 
-fn get_travel_distance(start: char, input: &str) -> u32 {
+fn get_travel_distance(start: char, input: impl IntoIterator<Item = char>) -> usize {
     input
-        .chars()
+        .into_iter()
         .fold((start, 0), |(previous, acc), current| {
             (current, acc + previous.distance_to(current))
         })
         .1
 }
 
+fn get_rearranged_travel_distance(start: char, input: impl IntoIterator<Item = char>) -> usize {
+    let mut chars: Vec<_> = input.into_iter().collect();
+    chars.sort_by_key(|&c| Reverse(start.distance_to(c)));
+    get_travel_distance(start, chars)
+}
+
 fn main() {
     let input = fs::read_to_string("./inputs/day02.txt").unwrap();
 
-    let result = get_travel_distance('r', &input);
-    println!("{result}");
+    let result_p1 = get_travel_distance('r', input.chars());
+    let result_p2 = get_rearranged_travel_distance('r', input.chars());
+
+    println!("Part 1: {result_p1}");
+    println!("Part 2: {result_p2}");
 }
 
 #[cfg(test)]
@@ -46,29 +50,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn soluces() {
-        assert_eq!(get_travel_distance('r', "roygbv"), 11);
-        assert_eq!(get_travel_distance('r', "vbgyor"), 30);
-        assert_eq!(get_travel_distance('r', "vvvvvv"), 35);
+    fn p1_soluces() {
+        assert_eq!(get_travel_distance('r', "roygbv".chars()), 11);
+        assert_eq!(get_travel_distance('r', "vbgyor".chars()), 30);
+        assert_eq!(get_travel_distance('r', "vvvvvv".chars()), 35);
     }
 
     #[test]
-    fn single_jumps_from_r() {
-        assert_eq!(get_travel_distance('r', "r"), 6);
-        assert_eq!(get_travel_distance('r', "o"), 1);
-        assert_eq!(get_travel_distance('r', "y"), 2);
-        assert_eq!(get_travel_distance('r', "g"), 3);
-        assert_eq!(get_travel_distance('r', "b"), 4);
-        assert_eq!(get_travel_distance('r', "v"), 5);
+    fn p2_soluces() {
+        assert_eq!(get_rearranged_travel_distance('r', "vrvbvg".chars()), 33);
+        assert_eq!(
+            get_rearranged_travel_distance('r', "groovyyoyo".chars()),
+            55
+        );
+        assert_eq!(
+            get_rearranged_travel_distance('r', "roygbvroygbvroygbv".chars()),
+            103
+        );
     }
 
     #[test]
-    fn single_jumps_from_o() {
-        assert_eq!(get_travel_distance('o', "r"), 5);
-        assert_eq!(get_travel_distance('o', "o"), 6);
-        assert_eq!(get_travel_distance('o', "y"), 1);
-        assert_eq!(get_travel_distance('o', "g"), 2);
-        assert_eq!(get_travel_distance('o', "b"), 3);
-        assert_eq!(get_travel_distance('o', "v"), 4);
+    fn jumping_to_itself_is_a_full_cycle() {
+        for w in WAYPOINTS.chars() {
+            assert_eq!(w.distance_to(w), WAYPOINTS_LENGTH, "from {w} to itself");
+        }
+    }
+
+    #[test]
+    fn next_waypoint_is_one_step() {
+        let next_waypoints = WAYPOINTS.chars().cycle().skip(1);
+        for (from, to) in WAYPOINTS.chars().zip(next_waypoints) {
+            assert_eq!(from.distance_to(to), 1, "from {from} to {to}");
+        }
+    }
+
+    #[test]
+    fn there_and_back_is_a_full_cycle() {
+        for a in WAYPOINTS.chars() {
+            for b in WAYPOINTS.chars() {
+                if a != b {
+                    let round_trip = a.distance_to(b) + b.distance_to(a);
+                    assert_eq!(round_trip, WAYPOINTS_LENGTH, "{a} -> {b} -> {a}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic = "unknown waypoint: k"]
+    fn rejects_unknown_waypoint() {
+        'k'.index();
     }
 }
