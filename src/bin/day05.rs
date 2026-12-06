@@ -1,4 +1,9 @@
-use std::{fs, iter::repeat_n, str::FromStr};
+use std::{
+    collections::{HashSet, VecDeque},
+    fs,
+    iter::repeat_n,
+    str::FromStr,
+};
 
 use itertools::Itertools;
 
@@ -16,6 +21,9 @@ enum Button {
 struct Microwave(usize);
 
 impl Microwave {
+    const MAX_DIGITS: u32 = 4;
+    const MAX_VALUE: usize = 10_usize.pow(Self::MAX_DIGITS) - 1;
+
     fn press(&mut self, button: Button) {
         match button {
             Button::Digit(n) => self.0 = self.0 * 10 + n,
@@ -82,12 +90,7 @@ impl FromStr for Button {
     }
 }
 
-fn solve(input: &str) -> usize {
-    let buttons: Vec<_> = input
-        .split_whitespace()
-        .map(|button| button.parse::<Button>().unwrap())
-        .collect();
-
+fn solve_p1(buttons: &[Button]) -> usize {
     repeat_n(buttons.iter().copied(), 3)
         .multi_cartesian_product()
         .map(|sequence| Microwave(0).run(&sequence))
@@ -95,21 +98,58 @@ fn solve(input: &str) -> usize {
         .sum()
 }
 
+fn solve_p2(buttons: &[Button]) -> usize {
+    let start = [0];
+    let mut queue = VecDeque::from(start);
+    let mut visited = HashSet::from(start);
+
+    while let Some(value) = queue.pop_front() {
+        for &button in buttons {
+            let next = Microwave(value).run(&[button]);
+            if next <= Microwave::MAX_VALUE && visited.insert(next) {
+                queue.push_back(next);
+            }
+        }
+    }
+    visited.into_iter().sum()
+}
+
 fn main() {
     let input = fs::read_to_string("./inputs/day05.txt").unwrap();
 
-    let result_p1 = solve(&input);
+    let buttons: Vec<_> = input
+        .split_whitespace()
+        .map(|button| button.parse::<Button>().unwrap())
+        .collect();
+
+    let result_p1 = solve_p1(&buttons);
+    let result_p2 = solve_p2(&buttons);
 
     println!("Part 1: {result_p1}");
+    println!("Part 2: {result_p2}");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const EXAMPLE_BUTTONS: [Button; 6] = [
+        Button::Digit(9),
+        Button::Multiply(9),
+        Button::Divide(2),
+        Button::Replace(1, 9),
+        Button::Octal,
+        Button::Backspace,
+    ];
+
     #[test]
     fn p1_soluces() {
-        assert_eq!(solve("[9] [*9] [/2] [1->9] [oct] [bksp]"), 4268);
+        assert_eq!(solve_p1(&EXAMPLE_BUTTONS), 4268);
+    }
+
+    #[test]
+    fn p2_soluces() {
+        assert_eq!(solve_p2(&EXAMPLE_BUTTONS), 35332647);
     }
 
     #[test]
