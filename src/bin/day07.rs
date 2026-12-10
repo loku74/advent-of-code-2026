@@ -1,9 +1,27 @@
 use std::{collections::HashMap, fs};
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+struct Point(isize, isize);
+
+impl Point {
+    fn parse(s: &str) -> Option<Self> {
+        let (x, y) = s.split_once(',')?;
+        Some(Self(x.parse().ok()?, y.parse().ok()?))
+    }
+
+    fn distance(&self, rhs: Self) -> Self {
+        Point(self.0 + rhs.0, self.1 + rhs.1)
+    }
+
+    fn between(lhs: Self, rhs: Self) -> Self {
+        Point((lhs.0 + rhs.0) / 2, (lhs.1 + rhs.1) / 2)
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum Instruction {
-    Position(isize, isize),
-    Distance((isize, isize), String),
+    Position(Point),
+    Distance(Point, String),
     Between(String, String),
 }
 
@@ -15,36 +33,19 @@ fn parse_instructions(instructions: String) -> HashMap<String, Instruction> {
             let location = String::from(location.trim());
             let instruction = String::from(instruction.trim());
 
-            if instruction.starts_with("at") {
-                let (x, y) = instruction
-                    .strip_prefix("at ")
-                    .unwrap()
-                    .split_once(',')
-                    .unwrap();
-                map.insert(
-                    location,
-                    Instruction::Position(x.parse().unwrap(), y.parse().unwrap()),
-                );
-            } else if instruction.starts_with("between") {
-                let (pos_a, pos_b) = instruction
-                    .strip_prefix("between ")
-                    .unwrap()
-                    .split_once(" and ")
-                    .unwrap();
+            if let Some(rest) = instruction.strip_prefix("at ") {
+                let point = Point::parse(rest).expect("invalid point");
+                map.insert(location, Instruction::Position(point));
+            } else if let Some(rest) = instruction.strip_prefix("between ") {
+                let (pos_a, pos_b) = rest.split_once(" and ").unwrap();
                 map.insert(
                     location,
                     Instruction::Between(pos_a.to_string(), pos_b.to_string()),
                 );
             } else {
                 let (coord, from) = instruction.split_once(" from ").unwrap();
-                let (x, y) = coord.split_once(',').unwrap();
-                map.insert(
-                    location.to_string(),
-                    Instruction::Distance(
-                        (x.parse().unwrap(), y.parse().unwrap()),
-                        from.to_string(),
-                    ),
-                );
+                let offset = Point::parse(coord).expect("invalid offset");
+                map.insert(location, Instruction::Distance(offset, from.to_string()));
             }
         }
     }
@@ -52,18 +53,18 @@ fn parse_instructions(instructions: String) -> HashMap<String, Instruction> {
     map
 }
 
-fn get_coordinate(key: &str, map: &HashMap<String, Instruction>) -> (isize, isize) {
+fn get_coordinate(key: &str, map: &HashMap<String, Instruction>) -> Point {
     let instruction = map.get(key).unwrap();
     match instruction {
-        Instruction::Position(x, y) => (*x, *y),
-        Instruction::Distance((x, y), from) => {
+        Instruction::Position(p) => *p,
+        Instruction::Distance(p, from) => {
             let result = get_coordinate(from, map);
-            (x + result.0, y + result.1)
+            p.distance(result)
         }
         Instruction::Between(a, b) => {
-            let pos_a = get_coordinate(a, map);
-            let pos_b = get_coordinate(b, map);
-            ((pos_a.0 + pos_b.0) / 2, (pos_a.1 + pos_b.1) / 2)
+            let p_a = get_coordinate(a, map);
+            let p_b = get_coordinate(b, map);
+            Point::between(p_a, p_b)
         }
     }
 }
@@ -95,25 +96,25 @@ mod tests {
     #[test]
     fn test_parse_instructions() {
         let expected = HashMap::from([
-            ("A".to_string(), Instruction::Position(10606, 13707)),
+            ("A".to_string(), Instruction::Position(Point(10606, 13707))),
             (
                 "B".to_string(),
-                Instruction::Distance((17, -161), "A".to_string()),
+                Instruction::Distance(Point(17, -161), "A".to_string()),
             ),
             (
                 "C".to_string(),
-                Instruction::Distance((-91, 60), "D".to_string()),
+                Instruction::Distance(Point(-91, 60), "D".to_string()),
             ),
-            ("E".to_string(), Instruction::Position(10379, 13888)),
+            ("E".to_string(), Instruction::Position(Point(10379, 13888))),
             (
                 "G".to_string(),
-                Instruction::Distance((0, 0), "H".to_string()),
+                Instruction::Distance(Point(0, 0), "H".to_string()),
             ),
             (
                 "SHOVEL".to_string(),
                 Instruction::Between("F".to_string(), "C".to_string()),
             ),
-            ("F".to_string(), Instruction::Position(9960, 13817)),
+            ("F".to_string(), Instruction::Position(Point(9960, 13817))),
             (
                 "D".to_string(),
                 Instruction::Between("E".to_string(), "B".to_string()),
@@ -127,6 +128,6 @@ mod tests {
     fn test_get_coordinate() {
         let map = parse_instructions(EXAMPLE.to_string());
 
-        assert_eq!((10185, 13797), get_coordinate("SHOVEL", &map));
+        assert_eq!(Point(10185, 13797), get_coordinate("SHOVEL", &map));
     }
 }
